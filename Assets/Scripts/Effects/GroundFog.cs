@@ -49,7 +49,7 @@ public class GroundFog : MonoBehaviour
 
     void Start()
     {
-        outage = FindFirstObjectByType<PowerOutageController>();
+        outage = FindAnyObjectByType<PowerOutageController>();
         strength = (onlyDuringOutage && outage != null) ? 0f : 1f;
         floorY = FindFloor();
 

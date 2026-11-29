@@ -46,6 +46,22 @@ public class PowerOutageController : MonoBehaviour
     [Range(-100f, 0f)] public float saturation = -35f;
     public float exposureDrop = -0.5f;
 
+    [Header("Puzzle")]
+    [Tooltip("The exit door won't open until the power is restored at the breaker box.")]
+    public bool exitRequiresPower = true;
+
+    [Header("Random flickers during the outage")]
+    public bool randomFlickers = true;
+    [Tooltip("Seconds between flickers (random between min and max).")]
+    public Vector2 flickerInterval = new Vector2(15f, 25f);
+    [Tooltip("How long each flicker lasts (random between min and max).")]
+    public Vector2 flickerLength = new Vector2(0.4f, 1.2f);
+    [Range(0f, 1f)] public float flickerSoundVolume = 0.6f;
+    [Tooltip("The main room lights surge back on during each flicker (big flash).")]
+    public bool bigSurge = true;
+    [Tooltip("Brightness of the surge compared to normal lighting (1 = full power).")]
+    [Range(0.2f, 2f)] public float surgeBrightness = 1.2f;
+
     [Header("Camera shake")]
     public float shakeStrength = 0.04f;
     public float shakeDuration = 0.4f;
@@ -75,6 +91,13 @@ public class PowerOutageController : MonoBehaviour
 
     public bool IsOutage { get; private set; }
 
+    /// <summary>True once the breaker has been fixed (or there is no outage at all).</summary>
+    public bool ExitHasPower => !IsOutage || exitPowerRestored;
+    private bool exitPowerRestored;
+
+    /// <summary>Breaker fixed: the exit door gets power, but the room stays dark.</summary>
+    public void RestoreExitPower() { exitPowerRestored = true; }
+
     // saved state so power can be restored later (e.g. a generator puzzle)
     private readonly Dictionary<Light, float> originalIntensities = new Dictionary<Light, float>();
     private Color originalAmbientLight;
@@ -94,10 +117,12 @@ public class PowerOutageController : MonoBehaviour
     private AudioSource alarmSource;
     private Volume outageVolume;
     private Coroutine running;
+    private Coroutine flickerLoop;
+    private Coroutine fadeRoutine;
 
     void Awake()
     {
-        cam = Camera.main != null ? Camera.main : FindFirstObjectByType<Camera>();
+        cam = Camera.main != null ? Camera.main : FindAnyObjectByType<Camera>();
 
         if (mainLights.Count == 0)
         {
@@ -192,8 +217,9 @@ public class PowerOutageController : MonoBehaviour
         if (alarmLoop != null) { alarmSource.clip = alarmLoop; alarmSource.Play(); }
         onEmergencyLightsOn?.Invoke();
 
-        StartCoroutine(FadeVolume(1f));
+        StartFade(1f);
         if (messageText != null) StartCoroutine(ShowMessage());
+        if (randomFlickers) flickerLoop = StartCoroutine(RandomFlickerLoop());
         running = null;
     }
 
@@ -202,6 +228,7 @@ public class PowerOutageController : MonoBehaviour
     {
         if (running != null) { StopCoroutine(running); running = null; }
         IsOutage = false;
+        if (flickerLoop != null) { StopCoroutine(flickerLoop); flickerLoop = null; }
 
         foreach (var kv in originalIntensities)
             if (kv.Key != null) kv.Key.intensity = kv.Value;
@@ -221,8 +248,59 @@ public class PowerOutageController : MonoBehaviour
         foreach (GameObject go in disableOnOutage) if (go != null) go.SetActive(true);
         foreach (GameObject go in enableOnOutage) if (go != null) go.SetActive(false);
         alarmSource.Stop();
-        StartCoroutine(FadeVolume(0f));
+        StartFade(0f);
         onPowerRestored?.Invoke();
+    }
+
+    private IEnumerator RandomFlickerLoop()
+    {
+        while (IsOutage)
+        {
+            yield return new WaitForSeconds(Random.Range(flickerInterval.x, flickerInterval.y));
+            if (!IsOutage) yield break;
+
+            float length = Random.Range(flickerLength.x, flickerLength.y);
+            foreach (EmergencyLight e in emergencyLights)
+                if (e != null && e.IsOn) e.Glitch(length * Random.Range(0.7f, 1f));
+
+            if (flickerBuzz != null) sfxSource.PlayOneShot(flickerBuzz, flickerSoundVolume);
+
+            if (bigSurge) yield return Surge(length);
+        }
+    }
+
+    /// <summary>The power briefly kicks back on: the whole room flashes bright and stutters, then dies again.</summary>
+    private IEnumerator Surge(float length)
+    {
+        float end = Time.time + length;
+        float fxWeight = outageVolume != null ? outageVolume.weight : 0f;
+        bool lit = false;
+
+        while (Time.time < end)
+        {
+            lit = !lit;
+            if (lit)
+            {
+                SetMainLights(surgeBrightness * Random.Range(0.7f, 1f));
+                RenderSettings.ambientProbe = originalAmbientProbe;
+                RenderSettings.ambientMode = originalAmbientMode;
+                RenderSettings.ambientLight = originalAmbientLight;
+                if (outageVolume != null) outageVolume.weight = fxWeight * 0.3f;
+                yield return new WaitForSeconds(Random.Range(0.06f, 0.2f));
+            }
+            else
+            {
+                SetMainLights(remainingLightFraction);
+                ApplyDarkEnvironment();
+                if (outageVolume != null) outageVolume.weight = fxWeight;
+                yield return new WaitForSeconds(Random.Range(0.04f, 0.15f));
+            }
+        }
+
+        // back to the blackout
+        SetMainLights(remainingLightFraction);
+        ApplyDarkEnvironment();
+        if (outageVolume != null) outageVolume.weight = fxWeight;
     }
 
     // ---------- helpers ----------
@@ -269,7 +347,7 @@ public class PowerOutageController : MonoBehaviour
 
         // hide the bright sky so it actually feels like a blackout
         RenderSettings.skybox = null;
-        if (cam == null) cam = Camera.main != null ? Camera.main : FindFirstObjectByType<Camera>();
+        if (cam == null) cam = Camera.main != null ? Camera.main : FindAnyObjectByType<Camera>();
         foreach (Camera c in Camera.allCameras)
         {
             c.clearFlags = CameraClearFlags.SolidColor;
@@ -313,6 +391,25 @@ public class PowerOutageController : MonoBehaviour
         outageVolume.priority = 50f;
         outageVolume.weight = 0f;
         outageVolume.sharedProfile = profile;
+    }
+
+    private void StartFade(float target)
+    {
+        if (fadeRoutine != null) StopCoroutine(fadeRoutine);
+        fadeRoutine = StartCoroutine(FadeVolume(target));
+    }
+
+    /// <summary>Kills the power immediately with no flicker/message (used by the breaker box sputter).</summary>
+    public void CutPowerInstantly()
+    {
+        if (running != null) { StopCoroutine(running); running = null; }
+        if (fadeRoutine != null) { StopCoroutine(fadeRoutine); fadeRoutine = null; }
+        IsOutage = true;
+        SetMainLights(remainingLightFraction);
+        ApplyDarkEnvironment();
+        foreach (EmergencyLight e in emergencyLights) if (e != null) e.SetOn(true);
+        foreach (GameObject go in disableOnOutage) if (go != null) go.SetActive(false);
+        if (outageVolume != null) outageVolume.weight = 1f;
     }
 
     private IEnumerator FadeVolume(float target)

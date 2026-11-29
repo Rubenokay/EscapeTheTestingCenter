@@ -102,6 +102,19 @@ public class TAController : MonoBehaviour
         UpdateVisionIndicator();
     }
 
+    /// <summary>
+    /// A loud noise (like the breaker box) makes the TA rush to that spot and
+    /// search there for a while before going back to patrolling.
+    /// </summary>
+    public void HearNoise(Vector3 position, float searchTime = 10f)
+    {
+        if (isCaught) return;
+        lastKnownPlayerPosition = position;
+        // enough time to actually walk there, plus the search time
+        float travelTime = Vector3.Distance(transform.position, position) / Mathf.Max(0.1f, chaseSpeed);
+        lostTimer = Mathf.Max(lostTimer, travelTime + searchTime);
+    }
+
     private void FindPlayer()
     {
         GameObject playerObject = GameObject.FindGameObjectWithTag("Player");

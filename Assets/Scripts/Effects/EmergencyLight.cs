@@ -41,7 +41,18 @@ public class EmergencyLight : MonoBehaviour
     private MaterialPropertyBlock block;
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
+    private float glitchUntil;
+    private float glitchTimer;
+    private float glitchValue = 1f;
+
     public bool IsOn => isOn;
+
+    /// <summary>Makes the light stutter on and off for a moment (used for random power surges).</summary>
+    public void Glitch(float duration)
+    {
+        glitchUntil = Time.time + duration;
+        glitchTimer = 0f;
+    }
 
     void Awake()
     {
@@ -87,6 +98,18 @@ public class EmergencyLight : MonoBehaviour
                 }
                 t = flickerValue;
                 break;
+        }
+
+        // short power-surge stutter on top of the normal behaviour
+        if (Time.time < glitchUntil)
+        {
+            glitchTimer -= Time.deltaTime;
+            if (glitchTimer <= 0f)
+            {
+                glitchValue = Random.value < 0.5f ? Random.Range(0f, 0.08f) : Random.Range(0.6f, 1.3f);
+                glitchTimer = Random.Range(0.03f, 0.12f);
+            }
+            t *= glitchValue;
         }
 
         lightSource.intensity = intensity * t;
