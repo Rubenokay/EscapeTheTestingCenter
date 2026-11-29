@@ -1,36 +1,58 @@
+
 using UnityEngine;
 
-[RequireComponent(typeof(Rigidbody))]
 public class PlayerMovement : MonoBehaviour
 {
     public float speed = 5f;
+    public float sprintMultiplier = 1.7f;
+    public float sneakMultiplier = 0.5f;
 
-    Rigidbody rb;
-    Vector3 moveDir;
+    private Rigidbody playerRigidbody;
+    private Transform movementReference;
+    private Vector2 movementInput;
+    private float currentSpeed;
 
-    void Start()
+    protected void Start()
     {
-        rb = GetComponent<Rigidbody>();
-        rb.freezeRotation = true;
-        rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
-        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        playerRigidbody = GetComponent<Rigidbody>();
+        if (playerRigidbody == null)
+        {
+            playerRigidbody = gameObject.AddComponent<Rigidbody>();
+        }
+
+        playerRigidbody.constraints |= RigidbodyConstraints.FreezeRotation;
+        playerRigidbody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        playerRigidbody.interpolation = RigidbodyInterpolation.Interpolate;
+        Camera playerCamera = GetComponentInChildren<Camera>();
+        movementReference = playerCamera != null ? playerCamera.transform : transform;
     }
 
-    void Update()
+    protected void Update()
     {
-        float x = 0f, z = 0f;
-        if (Input.GetKey(KeyCode.W)) z += 1f;
-        if (Input.GetKey(KeyCode.S)) z -= 1f;
-        if (Input.GetKey(KeyCode.D)) x += 1f;
-        if (Input.GetKey(KeyCode.A)) x -= 1f;
+        movementInput = new Vector2(
+            (Input.GetKey(KeyCode.D) ? 1f : 0f) - (Input.GetKey(KeyCode.A) ? 1f : 0f),
+            (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f));
+        movementInput = Vector2.ClampMagnitude(movementInput, 1f);
 
-        moveDir = (transform.forward * z + transform.right * x).normalized;
+        currentSpeed = speed;
+        if (Input.GetKey(KeyCode.LeftControl))
+        {
+            currentSpeed *= sneakMultiplier;
+        }
+        else if (Input.GetKey(KeyCode.LeftShift))
+        {
+            currentSpeed *= sprintMultiplier;
+        }
     }
 
-    void FixedUpdate()
+    protected void FixedUpdate()
     {
-        Vector3 velocity = moveDir * speed;
-        velocity.y = rb.linearVelocity.y;
-        rb.linearVelocity = velocity;
+        Quaternion movementRotation = Quaternion.Euler(
+            0f, movementReference.eulerAngles.y, 0f);
+        Vector3 movement = movementRotation *
+            new Vector3(movementInput.x, 0f, movementInput.y);
+        Vector3 velocity = movement * currentSpeed;
+        velocity.y = playerRigidbody.linearVelocity.y;
+        playerRigidbody.linearVelocity = velocity;
     }
 }

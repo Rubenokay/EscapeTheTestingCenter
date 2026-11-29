@@ -27,6 +27,12 @@ public class TAController : MonoBehaviour
     private float lostTimer;
     private Vector3 lastKnownPlayerPosition;
     private bool isCaught;
+    private CapsuleCollider bodyCollider;
+
+    private void Awake()
+    {
+        bodyCollider = GetComponent<CapsuleCollider>();
+    }
 
     private void Start()
     {
@@ -178,7 +184,25 @@ public class TAController : MonoBehaviour
             return true;
 
         direction.Normalize();
-        transform.position += direction * speed * Time.deltaTime;
+        float movementDistance = speed * Time.deltaTime;
+        float bodyRadius = bodyCollider != null
+            ? bodyCollider.radius * Mathf.Max(transform.lossyScale.x, transform.lossyScale.z)
+            : 0.5f;
+        Vector3 rayOrigin = transform.position + Vector3.up * eyeHeight;
+
+        if (Physics.Raycast(
+                rayOrigin,
+                direction,
+                out RaycastHit hit,
+                movementDistance + bodyRadius,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore) &&
+            (player == null || (hit.transform != player && !hit.transform.IsChildOf(player))))
+        {
+            return false;
+        }
+
+        transform.position += direction * movementDistance;
 
         if (direction.sqrMagnitude > 0.001f)
         {
