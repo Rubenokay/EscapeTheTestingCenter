@@ -6,11 +6,20 @@ public class MouseLook : MonoBehaviour
     public float sensitivity = 2f;
     public Transform playerBody;
 
+    private float horizontalRotation;
     private float verticalRotation = 0f;
     private bool gameEnded = false;
 
     void Start()
     {
+        if (playerBody != null)
+        {
+            Rigidbody bodyRigidbody = playerBody.GetComponent<Rigidbody>();
+            if (bodyRigidbody != null)
+                bodyRigidbody.constraints |= RigidbodyConstraints.FreezeRotation;
+        }
+
+        horizontalRotation = transform.eulerAngles.y;
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
     }
@@ -20,23 +29,23 @@ public class MouseLook : MonoBehaviour
         if (gameEnded)
             return;
 
-        float mouseX = Input.GetAxis("Mouse X") * sensitivity;
+        horizontalRotation += Input.GetAxisRaw("Mouse X") * sensitivity;
         float mouseY = Input.GetAxis("Mouse Y") * sensitivity;
 
         verticalRotation -= mouseY;
         verticalRotation = Mathf.Clamp(verticalRotation, -80f, 80f);
-
-        transform.localRotation =
-            Quaternion.Euler(verticalRotation, 0f, 0f);
-
-        if (playerBody != null)
-            playerBody.Rotate(Vector3.up * mouseX);
 
         if (Input.GetKeyDown(KeyCode.Escape))
         {
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
+    }
+
+    void LateUpdate()
+    {
+        if (!gameEnded)
+            transform.rotation = Quaternion.Euler(verticalRotation, horizontalRotation, 0f);
     }
 
     public void EndGame()

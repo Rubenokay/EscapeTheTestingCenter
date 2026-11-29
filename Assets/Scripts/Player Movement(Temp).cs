@@ -8,6 +8,7 @@ public class PlayerMovement : MonoBehaviour
     public float sneakMultiplier = 0.5f;
 
     private Rigidbody playerRigidbody;
+    private Transform movementReference;
     private Vector2 movementInput;
     private float currentSpeed;
 
@@ -22,6 +23,8 @@ public class PlayerMovement : MonoBehaviour
         playerRigidbody.constraints |= RigidbodyConstraints.FreezeRotation;
         playerRigidbody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         playerRigidbody.interpolation = RigidbodyInterpolation.Interpolate;
+        Camera playerCamera = GetComponentInChildren<Camera>();
+        movementReference = playerCamera != null ? playerCamera.transform : transform;
     }
 
     protected void Update()
@@ -44,8 +47,10 @@ public class PlayerMovement : MonoBehaviour
 
     protected void FixedUpdate()
     {
-        Vector3 movement = transform.forward * movementInput.y +
-            transform.right * movementInput.x;
+        Quaternion movementRotation = Quaternion.Euler(
+            0f, movementReference.eulerAngles.y, 0f);
+        Vector3 movement = movementRotation *
+            new Vector3(movementInput.x, 0f, movementInput.y);
         Vector3 velocity = movement * currentSpeed;
         velocity.y = playerRigidbody.linearVelocity.y;
         playerRigidbody.linearVelocity = velocity;
