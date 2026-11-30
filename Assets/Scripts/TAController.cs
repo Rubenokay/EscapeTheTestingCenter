@@ -19,6 +19,8 @@ public class TAController : MonoBehaviour
     public float detectionLossTime = 1.5f;
     public float catchDistance = 1.35f;
     public float chaseSpeed = 3.5f;
+    [Tooltip("Once fully spotted, how long the TA keeps hunting after losing sight of you.")]
+    public float spottedSearchTime = 5f;
 
     [Header("Visual")]
     public Transform visionIndicator;
@@ -29,6 +31,7 @@ public class TAController : MonoBehaviour
     private float lostTimer;
     private Vector3 lastKnownPlayerPosition;
     private bool isCaught;
+    private bool spotted;
     private NavMeshAgent navAgent;
     private Vector3 lastRequestedDestination;
     private float nextDestinationUpdateTime;
@@ -80,10 +83,12 @@ public class TAController : MonoBehaviour
             lostTimer = 0f;
             detectionProgress += Time.deltaTime / detectionTime;
 
+            // being seen no longer ends the game: once the meter fills the TA
+            // has fully noticed you and hunts you. You're only caught up close.
             if (detectionProgress >= 1f)
             {
-                CatchPlayer();
-                return;
+                detectionProgress = 1f;
+                spotted = true;
             }
 
             ChasePlayer();
@@ -100,7 +105,10 @@ public class TAController : MonoBehaviour
             {
                 lostTimer -= Time.deltaTime;
                 if (lostTimer <= 0f)
+                {
                     lostTimer = 0f;
+                    spotted = false;
+                }
 
                 ChasePosition(lastKnownPlayerPosition);
             }
@@ -144,23 +152,35 @@ public class TAController : MonoBehaviour
 
     private bool CanDetectPlayer()
     {
-        Vector3 taPosition = transform.position + Vector3.up * eyeHeight;
-        Vector3 toPlayer = player.position - taPosition;
-        float distance = toPlayer.magnitude;
+        Vector3 eye = transform.position + Vector3.up * eyeHeight;
 
+        // look for the player's head (camera) and body; seeing either one counts,
+        // so a desk or monitor in front of your waist doesn't hide you
+        Camera playerCamera = player.GetComponentInChildren<Camera>();
+        Vector3 head = playerCamera != null ? playerCamera.transform.position : player.position + Vector3.up;
+        return CanSee(eye, head) || CanSee(eye, player.position);
+    }
+
+    private bool CanSee(Vector3 eye, Vector3 target)
+    {
+        Vector3 toTarget = target - eye;
+        float distance = toTarget.magnitude;
         if (distance > detectionRadius)
             return false;
 
-        float angle = Vector3.Angle(transform.forward, toPlayer);
-        if (angle > fieldOfView * 0.5f)
+        // field of view is judged on the flat ground plane, so height differences don't matter
+        Vector3 flat = new Vector3(toTarget.x, 0f, toTarget.z);
+        if (flat.sqrMagnitude > 0.01f && Vector3.Angle(transform.forward, flat) > fieldOfView * 0.5f)
             return false;
 
-        if (Physics.Raycast(taPosition, toPlayer.normalized, out RaycastHit hit, detectionRadius))
+        // anything solid in the way? (ignore trigger zones and the TA itself)
+        RaycastHit[] hits = Physics.RaycastAll(eye, toTarget.normalized, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        foreach (RaycastHit hit in hits)
         {
-            if (hit.transform != player && !hit.transform.IsChildOf(player))
-                return false;
+            if (hit.transform == transform || hit.transform.IsChildOf(transform)) continue;
+            if (hit.transform == player || hit.transform.IsChildOf(player)) continue;
+            return false;
         }
-
         return true;
     }
 
@@ -193,7 +213,7 @@ public class TAController : MonoBehaviour
 
     private void ChasePlayer()
     {
-        lostTimer = detectionLossTime;
+        lostTimer = spotted ? spottedSearchTime : detectionLossTime;
         ChasePosition(player.position);
     }
 
@@ -229,7 +249,7 @@ public class TAController : MonoBehaviour
 
     private bool TrySetDestination(Vector3 targetPosition, bool forceUpdate)
     {
-        if (!NavMesh.SamplePosition(targetPosition, out NavMeshHit hit, 2f, navAgent.areaMask))
+        if (!FindNavPoint(targetPosition, out NavMeshHit hit))
         {
             if (!destinationWarningLogged)
             {
@@ -264,11 +284,30 @@ public class TAController : MonoBehaviour
         return true;
     }
 
+    // The player's centre floats ~2 m above the floor (scaled capsule) and may stand
+    // next to a desk, so search from the floor under them and widen the search if needed.
+    private bool FindNavPoint(Vector3 target, out NavMeshHit hit)
+    {
+        Vector3 floor = target;
+        if (Physics.Raycast(target + Vector3.up * 0.5f, Vector3.down, out RaycastHit ground, 20f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            floor = ground.point;
+
+        float[] radii = { 2f, 5f, 10f };
+        foreach (float r in radii)
+        {
+            if (NavMesh.SamplePosition(floor, out hit, r, navAgent.areaMask)) return true;
+            if (NavMesh.SamplePosition(target, out hit, r, navAgent.areaMask)) return true;
+        }
+        hit = default;
+        return false;
+    }
+
     private float EstimateTravelTime(Vector3 targetPosition, float speed)
     {
         if (navAgent != null &&
             navAgent.isOnNavMesh &&
-            NavMesh.SamplePosition(targetPosition, out NavMeshHit hit, 2f, navAgent.areaMask))
+            FindNavPoint(targetPosition, out NavMeshHit hit))
         {
             NavMeshPath path = new NavMeshPath();
             if (navAgent.CalculatePath(hit.position, path) && path.status == NavMeshPathStatus.PathComplete)

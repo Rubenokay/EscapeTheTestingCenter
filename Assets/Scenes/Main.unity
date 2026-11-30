@@ -15942,13 +15942,14 @@ MonoBehaviour:
   waypointWaitTime: 2
   waypointArrivalDistance: 0.35
   player: {fileID: 1047129639}
-  detectionRadius: 8
-  fieldOfView: 110
+  detectionRadius: 18
+  fieldOfView: 120
   eyeHeight: 2.5
   detectionTime: 1.25
   detectionLossTime: 1.5
-  catchDistance: 2.5
+  catchDistance: 3.5
   chaseSpeed: 3.5
+  spottedSearchTime: 5
   visionIndicator: {fileID: 0}
 --- !u!195 &300000007
 NavMeshAgent:
@@ -22799,13 +22800,14 @@ MonoBehaviour:
   waypointWaitTime: 2
   waypointArrivalDistance: 0.35
   player: {fileID: 1047129639}
-  detectionRadius: 8
-  fieldOfView: 110
+  detectionRadius: 18
+  fieldOfView: 120
   eyeHeight: 2.5
   detectionTime: 1.25
   detectionLossTime: 1.5
-  catchDistance: 2.5
+  catchDistance: 3.5
   chaseSpeed: 3.5
+  spottedSearchTime: 5
   visionIndicator: {fileID: 0}
 --- !u!195 &400000007
 NavMeshAgent:
@@ -91861,8 +91863,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a0f00dbb39bac412bbc74143ebbf4e52, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TAProximityEffects
-  startDistance: 14
-  fullDistance: 3
+  startDistance: 17
+  fullDistance: 5
   heartbeat: 1
   heartbeatClip: {fileID: 0}
   maxHeartbeatVolume: 0.9

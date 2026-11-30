@@ -360,4 +360,26 @@ public static class SceneMergeFixes
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         Debug.Log("Roam / arms / sound:\n- " + string.Join("\n- ", log));
     }
+
+    [MenuItem("Tools/Escape The Testing Center/Longer TA Detection Range")]
+    public static void LongerDetection()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+        foreach (var ta in Object.FindObjectsByType<TAController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            Undo.RecordObject(ta, "TA detection");
+            ta.detectionRadius = 18f;   // was 8, too short for the scaled-up room
+            ta.fieldOfView = 120f;      // a bit wider than 110
+            ta.catchDistance = 3.5f;    // only caught when it's right on you (big TA + big player)
+        }
+        var fx = Object.FindAnyObjectByType<TAProximityEffects>();
+        if (fx != null)
+        {
+            Undo.RecordObject(fx, "TA proximity range");
+            fx.startDistance = 17f; // heartbeat + vignette start a bit further away (was 14)
+            fx.fullDistance = 5f;   // full strength a bit sooner (was 3)
+        }
+        EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        Debug.Log("TAs see up to 18 m and chase, catch only within 3.5 m; heartbeat/vignette start at 17 m.");
+    }
 }
