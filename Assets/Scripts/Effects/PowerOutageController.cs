@@ -90,6 +90,8 @@ public class PowerOutageController : MonoBehaviour
     public UnityEvent onEmergencyLightsOn;
     public UnityEvent onPowerRestored;
     public UnityEvent onExitPowerRestored = new UnityEvent();
+    /// <summary>Fired at the start of each random power surge / flicker during the outage.</summary>
+    public UnityEvent onSurge = new UnityEvent();
 
     public bool IsOutage { get; private set; }
 
@@ -267,6 +269,7 @@ public class PowerOutageController : MonoBehaviour
         {
             yield return new WaitForSeconds(Random.Range(flickerInterval.x, flickerInterval.y));
             if (!IsOutage) yield break;
+            onSurge?.Invoke();
 
             float length = Random.Range(flickerLength.x, flickerLength.y);
             foreach (EmergencyLight e in emergencyLights)

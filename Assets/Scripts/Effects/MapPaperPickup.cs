@@ -16,7 +16,11 @@ public sealed class MapPaperPickup : MonoBehaviour, IInteractable
     private Vector3 breakerPosition;
     private bool hasFusePosition;
     private bool hasBreakerPosition;
+    private Vector3 keycardPosition;
+    private bool hasKeycardPosition;
     private bool mapOpen;
+    private bool collected;
+    public KeyCode reopenKey = KeyCode.M;
     private bool previousPlayerInteractionEnabled;
     private bool previousMouseLookEnabled;
     private float previousTimeScale;
@@ -33,6 +37,13 @@ public sealed class MapPaperPickup : MonoBehaviour, IInteractable
         {
             fusePosition = fuse.transform.position;
             hasFusePosition = true;
+        }
+
+        GameObject keycard = GameObject.Find("Keycard");
+        if (keycard != null)
+        {
+            keycardPosition = keycard.transform.position;
+            hasKeycardPosition = true;
         }
 
         BreakerBox breaker = FindAnyObjectByType<BreakerBox>();
@@ -76,8 +87,20 @@ public sealed class MapPaperPickup : MonoBehaviour, IInteractable
 
     private void Update()
     {
-        if (mapOpen && Input.GetKeyDown(KeyCode.Escape))
+        if (mapOpen && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(reopenKey)))
+        {
             CloseMap();
+            return;
+        }
+
+        // once picked up, M opens it again from anywhere
+        if (collected && !mapOpen && Input.GetKeyDown(reopenKey))
+        {
+            if (player == null) player = FindAnyObjectByType<PlayerInteraction>();
+            GameManager gm = FindAnyObjectByType<GameManager>();
+            if (player != null && (gm == null || !gm.GameEnded))
+                Interact(player);
+        }
     }
 
     private void OnDestroy()
@@ -98,7 +121,13 @@ public sealed class MapPaperPickup : MonoBehaviour, IInteractable
             Destroy(mapCanvas);
 
         RestoreGameState();
-        Destroy(gameObject);
+
+        // keep the map in your pocket instead of destroying it
+        if (!collected)
+        {
+            collected = true;
+            if (player != null) player.ShowMessage($"Map saved - press {reopenKey} to look at it again", 3f);
+        }
     }
 
     private void RestoreGameState()
@@ -115,7 +144,7 @@ public sealed class MapPaperPickup : MonoBehaviour, IInteractable
 
     private GameObject CreateMapCanvas(Vector3 playerPosition)
     {
-        var canvasObject = new GameObject("Fuse and Breaker Map UI");
+        var canvasObject = new GameObject("Keycard, Fuse and Breaker Map UI");
         Canvas canvas = canvasObject.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 200;
@@ -168,6 +197,10 @@ public sealed class MapPaperPickup : MonoBehaviour, IInteractable
         Vector2 breakerMapPosition = hasBreakerPosition
             ? WorldToMapPosition(breakerPosition, roomSize)
             : Vector2.zero;
+        Vector2 keycardMapPosition = hasKeycardPosition
+            ? WorldToMapPosition(keycardPosition, roomSize)
+            : Vector2.zero;
+        bool keycardCollected = player != null && player.hasKeycard;
         Vector2 entranceMapPosition = WorldToMapPosition(
             new Vector3(11f, 0f, 69.5f), roomSize);
 
@@ -178,6 +211,8 @@ public sealed class MapPaperPickup : MonoBehaviour, IInteractable
 
         CreateMapMarker(room, "E", entranceMapPosition, new Color(0.43f, 0.32f, 0.22f));
         CreateMapMarker(room, "P", playerMapPosition, new Color(0.12f, 0.38f, 0.68f));
+        if (hasKeycardPosition && !keycardCollected)
+            CreateMapMarker(room, "K", keycardMapPosition, new Color(0.78f, 0.6f, 0.08f));
         if (hasFusePosition)
             CreateMapMarker(room, "F", fuseMapPosition, new Color(0.91f, 0.37f, 0.08f));
         if (hasBreakerPosition)
@@ -200,19 +235,23 @@ public sealed class MapPaperPickup : MonoBehaviour, IInteractable
             new Vector2(0f, 265f), new Vector2(390f, 46f), 28f,
             new Color(0.08f, 0.14f, 0.16f), TextAlignmentOptions.Center, FontStyles.Bold);
         AddLegendItem(legendCard, "Player Legend", "P", "YOU ARE HERE",
-            "Current position", new Vector2(-162f, 178f), new Color(0.12f, 0.38f, 0.68f));
+            "Current position", new Vector2(-162f, 190f), new Color(0.12f, 0.38f, 0.68f));
+        AddLegendItem(legendCard, "Keycard Legend", "K", "EXIT KEYCARD",
+            keycardCollected ? "Already collected"
+                : (hasKeycardPosition ? DescribeLocation(keycardPosition) : "Location unavailable"),
+            new Vector2(-162f, 100f), new Color(0.78f, 0.6f, 0.08f));
         AddLegendItem(legendCard, "Fuse Legend", "F", "SPARE FUSE",
             hasFusePosition ? DescribeLocation(fusePosition) : "Location unavailable",
-            new Vector2(-162f, 72f), new Color(0.91f, 0.37f, 0.08f));
+            new Vector2(-162f, 10f), new Color(0.91f, 0.37f, 0.08f));
         AddLegendItem(legendCard, "Breaker Legend", "B", "BREAKER BOX",
             hasBreakerPosition ? DescribeLocation(breakerPosition) : "Location unavailable",
-            new Vector2(-162f, -34f), new Color(0.08f, 0.48f, 0.24f));
+            new Vector2(-162f, -80f), new Color(0.08f, 0.48f, 0.24f));
 
         CreateText(legendCard, "Power Instructions",
-            "1. Find the fuse.\n2. Install it at the breaker.\n3. Restore power to the exit.",
-            new Vector2(0f, -180f), new Vector2(390f, 136f), 22f,
+            "1. Find the keycard.\n2. Find the fuse.\n3. Install it at the breaker.\n4. Get to the exit.",
+            new Vector2(0f, -210f), new Vector2(390f, 160f), 22f,
             new Color(0.17f, 0.2f, 0.19f), TextAlignmentOptions.Left, FontStyles.Normal);
-        CreateText(paperTransform, "Close Instruction", "Press ESC to close the map",
+        CreateText(paperTransform, "Close Instruction", $"Press ESC or {reopenKey} to close the map",
             new Vector2(0f, -408f), new Vector2(700f, 44f), 21f,
             new Color(0.27f, 0.24f, 0.2f), TextAlignmentOptions.Center, FontStyles.Bold);
 
