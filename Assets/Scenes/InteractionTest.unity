@@ -397,6 +397,7 @@ GameObject:
   - component: {fileID: 300000004}
   - component: {fileID: 300000005}
   - component: {fileID: 300000006}
+  - component: {fileID: 300000007}
   m_Layer: 0
   m_Name: TA
   m_TagString: Untagged
@@ -529,6 +530,28 @@ MonoBehaviour:
   catchDistance: 1.35
   chaseSpeed: 3.5
   visionIndicator: {fileID: 0}
+--- !u!195 &300000007
+NavMeshAgent:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 300000001}
+  m_Enabled: 1
+  m_AgentTypeID: 0
+  m_Radius: 0.5
+  m_Speed: 2
+  m_Acceleration: 8
+  avoidancePriority: 50
+  m_AngularSpeed: 360
+  m_StoppingDistance: 0.35
+  m_AutoTraverseOffMeshLink: 1
+  m_AutoBraking: 1
+  m_AutoRepath: 1
+  m_Height: 2
+  m_BaseOffset: -1
+  m_WalkableMask: 4294967295
+  m_ObstacleAvoidanceType: 4
 --- !u!1 &300000011
 GameObject:
   m_ObjectHideFlags: 0
@@ -819,6 +842,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerInteraction
   interactionDistance: 4
+  aimAssistRadius: 0.35
   hasKeycard: 0
   interactionPrompt: {fileID: 956685440}
   objectiveText: {fileID: 1362001957}
@@ -922,6 +946,70 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 468762840}
   m_CullTransparentMesh: 1
+--- !u!1 &642977393
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 642977395}
+  - component: {fileID: 642977394}
+  m_Layer: 0
+  m_Name: TA Navigation Surface
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &642977394
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 642977393}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7a5ac11cc976e418e8d13136b07e1f52, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshSurface
+  m_SerializedVersion: 0
+  m_AgentTypeID: 0
+  m_CollectObjects: 0
+  m_Size: {x: 10, y: 10, z: 10}
+  m_Center: {x: 0, y: 2, z: 0}
+  m_LayerMask:
+    serializedVersion: 2
+    m_Bits: 4294967263
+  m_UseGeometry: 1
+  m_DefaultArea: 0
+  m_GenerateLinks: 0
+  m_IgnoreNavMeshAgent: 1
+  m_IgnoreNavMeshObstacle: 1
+  m_OverrideTileSize: 0
+  m_TileSize: 256
+  m_OverrideVoxelSize: 0
+  m_VoxelSize: 0.16666667
+  m_MinRegionArea: 2
+  m_NavMeshData: {fileID: 23800000, guid: aeb0c34b0f31c41428f087d572ba870d, type: 2}
+  m_BuildHeightMesh: 0
+--- !u!4 &642977395
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 642977393}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &734220958
 GameObject:
   m_ObjectHideFlags: 0
@@ -2260,6 +2348,7 @@ MonoBehaviour:
   gameOverPanel: {fileID: 1241947847}
   mouseLook: {fileID: 376304228}
   playerMovement: {fileID: 1649228190}
+  enableGameOverTest: 1
 --- !u!4 &1562768291
 Transform:
   m_ObjectHideFlags: 0
@@ -2486,6 +2575,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1133233995971237776, guid: 55b2558c1e470194f8371f3316d85db0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1649228190}
+    - targetCorrespondingSourceObject: {fileID: 1133233995971237776, guid: 55b2558c1e470194f8371f3316d85db0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1649228191}
   m_SourcePrefab: {fileID: 100100000, guid: 55b2558c1e470194f8371f3316d85db0, type: 3}
 --- !u!4 &1649228186 stripped
 Transform:
@@ -2505,6 +2597,28 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerMovement
   speed: 5
+  sprintMultiplier: 1.7
+  sneakMultiplier: 0.5
+--- !u!114 &1649228191
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 134835361}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &1679770861
 GameObject:
   m_ObjectHideFlags: 0
@@ -2771,3 +2885,4 @@ SceneRoots:
   - {fileID: 300000022}
   - {fileID: 300000032}
   - {fileID: 300000042}
+  - {fileID: 642977395}

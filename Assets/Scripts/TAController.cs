@@ -1,5 +1,7 @@
 using UnityEngine;
+using UnityEngine.AI;
 
+[RequireComponent(typeof(NavMeshAgent))]
 public class TAController : MonoBehaviour
 {
     [Header("Patrol")]
@@ -27,16 +29,31 @@ public class TAController : MonoBehaviour
     private float lostTimer;
     private Vector3 lastKnownPlayerPosition;
     private bool isCaught;
-    private CapsuleCollider bodyCollider;
+    private NavMeshAgent navAgent;
+    private Vector3 lastRequestedDestination;
+    private float nextDestinationUpdateTime;
+    private bool hasRequestedDestination;
+    private bool destinationWarningLogged;
+    private bool pathWarningLogged;
 
     private void Awake()
     {
-        bodyCollider = GetComponent<CapsuleCollider>();
+        navAgent = GetComponent<NavMeshAgent>();
     }
 
     private void Start()
     {
         FindPlayer();
+
+        if (navAgent == null || !navAgent.isOnNavMesh)
+        {
+            Debug.LogError("TAController requires an enabled NavMeshAgent on a baked NavMesh.", this);
+            enabled = false;
+            return;
+        }
+
+        navAgent.stoppingDistance = waypointArrivalDistance;
+        navAgent.autoBraking = true;
 
         if (patrolPoints == null || patrolPoints.Length == 0)
         {
@@ -110,8 +127,7 @@ public class TAController : MonoBehaviour
     {
         if (isCaught) return;
         lastKnownPlayerPosition = position;
-        // enough time to actually walk there, plus the search time
-        float travelTime = Vector3.Distance(transform.position, position) / Mathf.Max(0.1f, chaseSpeed);
+        float travelTime = EstimateTravelTime(position, chaseSpeed);
         lostTimer = Mathf.Max(lostTimer, travelTime + searchTime);
     }
 
@@ -160,8 +176,7 @@ public class TAController : MonoBehaviour
             return;
         }
 
-        Vector3 targetPosition = new Vector3(target.position.x, transform.position.y, target.position.z);
-        if (MoveTowards(targetPosition, patrolSpeed))
+        if (MoveTowards(target.position, patrolSpeed, true))
         {
             waitTimer += Time.deltaTime;
             if (waitTimer >= waypointWaitTime)
@@ -184,48 +199,90 @@ public class TAController : MonoBehaviour
 
     private void ChasePosition(Vector3 position)
     {
-        Vector3 targetPosition = new Vector3(position.x, transform.position.y, position.z);
-        MoveTowards(targetPosition, chaseSpeed);
+        MoveTowards(position, chaseSpeed);
     }
 
-    private bool MoveTowards(Vector3 targetPosition, float speed)
+    private bool MoveTowards(Vector3 targetPosition, float speed, bool forceDestinationUpdate = false)
     {
-        Vector3 direction = targetPosition - transform.position;
-        float distance = direction.magnitude;
+        if (navAgent == null || !navAgent.isOnNavMesh)
+            return false;
 
-        if (distance <= waypointArrivalDistance)
-            return true;
+        navAgent.speed = speed;
 
-        direction.Normalize();
-        float movementDistance = speed * Time.deltaTime;
-        float bodyRadius = bodyCollider != null
-            ? bodyCollider.radius * Mathf.Max(transform.lossyScale.x, transform.lossyScale.z)
-            : 0.5f;
-        Vector3 rayOrigin = transform.position + Vector3.up * eyeHeight;
+        if (!TrySetDestination(targetPosition, forceDestinationUpdate) || navAgent.pathPending)
+            return false;
 
-        if (Physics.Raycast(
-                rayOrigin,
-                direction,
-                out RaycastHit hit,
-                movementDistance + bodyRadius,
-                Physics.DefaultRaycastLayers,
-                QueryTriggerInteraction.Ignore) &&
-            (player == null || (hit.transform != player && !hit.transform.IsChildOf(player))))
+        if (navAgent.pathStatus != NavMeshPathStatus.PathComplete)
         {
+            if (!pathWarningLogged)
+            {
+                Debug.LogWarning($"TA could not find a complete NavMesh path to {targetPosition}.", this);
+                pathWarningLogged = true;
+            }
+
             return false;
         }
 
-        transform.position += direction * movementDistance;
+        pathWarningLogged = false;
+        return navAgent.remainingDistance <= Mathf.Max(waypointArrivalDistance, navAgent.stoppingDistance);
+    }
 
-        if (direction.sqrMagnitude > 0.001f)
+    private bool TrySetDestination(Vector3 targetPosition, bool forceUpdate)
+    {
+        if (!NavMesh.SamplePosition(targetPosition, out NavMeshHit hit, 2f, navAgent.areaMask))
         {
-            transform.rotation = Quaternion.RotateTowards(
-                transform.rotation,
-                Quaternion.LookRotation(direction),
-                360f * Time.deltaTime);
+            if (!destinationWarningLogged)
+            {
+                Debug.LogWarning($"TA could not find a nearby NavMesh position for {targetPosition}.", this);
+                destinationWarningLogged = true;
+            }
+
+            return false;
         }
 
-        return false;
+        bool destinationMoved = !hasRequestedDestination ||
+            (hit.position - lastRequestedDestination).sqrMagnitude >= 0.25f;
+
+        if (!destinationMoved)
+            return true;
+
+        if (!forceUpdate && Time.time < nextDestinationUpdateTime)
+            return true;
+
+        if (!navAgent.SetDestination(hit.position))
+        {
+            Debug.LogWarning($"TA could not set a NavMesh destination at {hit.position}.", this);
+            hasRequestedDestination = false;
+            return false;
+        }
+
+        lastRequestedDestination = hit.position;
+        hasRequestedDestination = true;
+        nextDestinationUpdateTime = Time.time + 0.2f;
+        destinationWarningLogged = false;
+        pathWarningLogged = false;
+        return true;
+    }
+
+    private float EstimateTravelTime(Vector3 targetPosition, float speed)
+    {
+        if (navAgent != null &&
+            navAgent.isOnNavMesh &&
+            NavMesh.SamplePosition(targetPosition, out NavMeshHit hit, 2f, navAgent.areaMask))
+        {
+            NavMeshPath path = new NavMeshPath();
+            if (navAgent.CalculatePath(hit.position, path) && path.status == NavMeshPathStatus.PathComplete)
+            {
+                float distance = 0f;
+                for (int i = 1; i < path.corners.Length; i++)
+                    distance += Vector3.Distance(path.corners[i - 1], path.corners[i]);
+
+                return distance / Mathf.Max(0.1f, speed);
+            }
+        }
+
+        Debug.LogWarning("TA could not estimate a complete NavMesh route to the noise position.", this);
+        return Vector3.Distance(transform.position, targetPosition) / Mathf.Max(0.1f, speed);
     }
 
     private void CatchPlayer()
@@ -235,6 +292,8 @@ public class TAController : MonoBehaviour
 
         isCaught = true;
         detectionProgress = 1f;
+        if (navAgent != null)
+            navAgent.isStopped = true;
 
         GameManager gameManager = FindAnyObjectByType<GameManager>();
         if (gameManager != null)
