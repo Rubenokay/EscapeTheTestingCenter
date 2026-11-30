@@ -61,11 +61,24 @@ public class TestingCenterSetDressing : MonoBehaviour
 
     private bool BuildSetDressing()
     {
+        signFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
         generatedRoot = transform.Find("Generated Set Dressing");
         if (generatedRoot != null)
         {
             if (generatedRoot.GetComponentInChildren<GeneratedPartAppearance>(true) != null)
+            {
+                bool changed = AddRoomArchitecture();
+                changed |= AddEntranceAndMonitoringBooth();
+                changed |= UpgradeCeilingCameras();
+                if (changed)
+                {
+#if UNITY_EDITOR
+                    if (!Application.isPlaying && gameObject.scene.IsValid())
+                        EditorSceneManager.MarkSceneDirty(gameObject.scene);
+#endif
+                }
                 return false;
+            }
 
             DestroySceneObject(generatedRoot.gameObject);
         }
@@ -80,8 +93,6 @@ public class TestingCenterSetDressing : MonoBehaviour
         var generatedRootObject = new GameObject("Generated Set Dressing");
         generatedRoot = generatedRootObject.transform;
         generatedRoot.SetParent(transform, false);
-
-        signFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
 
         if (exitSign == null)
             Debug.LogError("Testing center set dressing requires the exit sign.", this);
@@ -98,6 +109,9 @@ public class TestingCenterSetDressing : MonoBehaviour
         BuildTeachingAssistantStations();
         BuildPlanters();
         BuildKeycardReader();
+        AddRoomArchitecture();
+        AddEntranceAndMonitoringBooth();
+        UpgradeCeilingCameras();
 
         if (signFont == null)
             Debug.LogError("Testing center signs could not load the LiberationSans SDF font.", this);
@@ -109,6 +123,228 @@ public class TestingCenterSetDressing : MonoBehaviour
             EditorSceneManager.MarkSceneDirty(gameObject.scene);
 #endif
         return true;
+    }
+
+    private bool AddEntranceAndMonitoringBooth()
+    {
+        Transform details = generatedRoot.Find("North Entrance and Monitoring Booth");
+        bool changed = false;
+        if (details == null)
+        {
+            var detailsObject = new GameObject("North Entrance and Monitoring Booth");
+            details = detailsObject.transform;
+            details.SetParent(generatedRoot, false);
+            BuildEntranceDoors(details);
+            changed = true;
+        }
+
+        const string tallEntranceUpgradeName = "Monitoring Booth Tall Entrance Upgrade";
+        if (details.Find(tallEntranceUpgradeName) == null)
+        {
+            Transform existingBooth = details.Find("Monitoring Booth");
+            if (existingBooth != null)
+                DestroySceneObject(existingBooth.gameObject);
+
+            Transform previousUpgrade = details.Find("Monitoring Booth Map and Color Upgrade");
+            if (previousUpgrade != null)
+                DestroySceneObject(previousUpgrade.gameObject);
+
+            BuildMonitoringBooth(details);
+            var marker = new GameObject(tallEntranceUpgradeName);
+            marker.transform.SetParent(details, false);
+            if (signFont == null)
+                Debug.LogError("Monitoring booth sign could not load the LiberationSans SDF font.", this);
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    private bool UpgradeCeilingCameras()
+    {
+        if (generatedRoot.Find("Ceiling Camera Upgrade") != null)
+            return false;
+
+        const string cameraPrefix = "Ceiling Security Camera ";
+        int existingCameraCount = 0;
+        for (int i = 0; i < generatedRoot.childCount; i++)
+        {
+            Transform child = generatedRoot.GetChild(i);
+            if (!child.name.StartsWith(cameraPrefix))
+                continue;
+
+            child.localScale *= 1.5f;
+            existingCameraCount++;
+        }
+
+        if (existingCameraCount == 0)
+        {
+            Debug.LogError("Ceiling camera upgrade could not find the existing ceiling cameras.", this);
+            return false;
+        }
+
+        Vector3[] additionalCameraPositions =
+        {
+            new Vector3(-17.5f, 12.76f, 22.5f),
+            new Vector3(37.5f, 12.76f, 22.5f),
+            new Vector3(-17.5f, 12.76f, -67.5f),
+            new Vector3(37.5f, 12.76f, -67.5f)
+        };
+        for (int i = 0; i < additionalCameraPositions.Length; i++)
+        {
+            GameObject camera = CreateCamera(
+                "Ceiling Security Camera " + (existingCameraCount + i + 1).ToString("00"),
+                additionalCameraPositions[i],
+                new Vector3(11f, 1f, -20f),
+                true);
+            camera.transform.localScale = Vector3.one * 1.5f;
+        }
+
+        var marker = new GameObject("Ceiling Camera Upgrade");
+        marker.transform.SetParent(generatedRoot, false);
+        return true;
+    }
+
+    private bool AddRoomArchitecture()
+    {
+        if (generatedRoot.Find("Side Wall Pillars") != null)
+            return false;
+
+        ScaleTeachingAssistantStations("North Teaching Assistant Station");
+        ScaleTeachingAssistantStations("Exit Teaching Assistant Station");
+        ResizeExitDoorAndOpening();
+        BuildSideWallPillars();
+        return true;
+    }
+
+    private void ScaleTeachingAssistantStations(string stationName)
+    {
+        Transform station = generatedRoot.Find(stationName);
+        if (station == null)
+            return;
+
+        station.localScale = Vector3.Scale(station.localScale, new Vector3(1.25f, 1f, 1.25f));
+        Transform banner = station.Find("Teaching Assistant Banner");
+        if (banner != null)
+        {
+            Vector3 position = banner.localPosition;
+            position.x /= 1.25f;
+            position.z /= 1.25f;
+            banner.localPosition = position;
+        }
+    }
+
+    private void ResizeExitDoorAndOpening()
+    {
+        if (exitDoor == null)
+            return;
+
+        Vector3 doorScale = exitDoor.localScale;
+        doorScale.x *= 1.2f;
+        doorScale.y *= 1.2f;
+        exitDoor.localScale = doorScale;
+
+        Vector3 doorPosition = exitDoor.position;
+        float doorHeight = exitDoor.lossyScale.y;
+        doorPosition.y = 1f + doorHeight * 0.5f;
+        exitDoor.position = doorPosition;
+
+        float frameOffset = exitDoor.lossyScale.x * 0.5f + 0.22f;
+        float doorTop = doorPosition.y + doorHeight * 0.5f;
+        float frameX = doorPosition.x - 0.55f;
+        float frameCenterY = doorPosition.y;
+        SetGeneratedPartTransform("Exit Door Frame Left",
+            new Vector3(frameX, frameCenterY, doorPosition.z - frameOffset),
+            new Vector3(0.1f, doorHeight, 0.1f));
+        SetGeneratedPartTransform("Exit Door Frame Right",
+            new Vector3(frameX, frameCenterY, doorPosition.z + frameOffset),
+            new Vector3(0.1f, doorHeight, 0.1f));
+        SetGeneratedPartTransform("Exit Door Frame Header",
+            new Vector3(frameX, doorTop + 0.06f, doorPosition.z),
+            new Vector3(0.1f, 0.12f, frameOffset * 2f));
+
+        Transform wallRoot = exitSign != null ? exitSign.parent : null;
+        Transform northWall = wallRoot != null ? wallRoot.Find("East Perimeter Wall North of Exit") : null;
+        Transform southWall = wallRoot != null ? wallRoot.Find("East Perimeter Wall South of Exit") : null;
+        if (northWall == null || southWall == null)
+        {
+            Debug.LogError("Exit door resizing requires both east wall sections around the doorway.", this);
+        }
+        else
+        {
+            float doorLocalZ = wallRoot.InverseTransformPoint(exitDoor.position).z;
+            float northOuterEdge = northWall.localPosition.z + northWall.localScale.z * 0.5f;
+            float southOuterEdge = southWall.localPosition.z - southWall.localScale.z * 0.5f;
+            float northInnerEdge = doorLocalZ + frameOffset;
+            float southInnerEdge = doorLocalZ - frameOffset;
+
+            northWall.localScale = new Vector3(
+                northWall.localScale.x, northWall.localScale.y, northOuterEdge - northInnerEdge);
+            northWall.localPosition = new Vector3(
+                northWall.localPosition.x, northWall.localPosition.y,
+                (northOuterEdge + northInnerEdge) * 0.5f);
+            southWall.localScale = new Vector3(
+                southWall.localScale.x, southWall.localScale.y, southInnerEdge - southOuterEdge);
+            southWall.localPosition = new Vector3(
+                southWall.localPosition.x, southWall.localPosition.y,
+                (southInnerEdge + southOuterEdge) * 0.5f);
+        }
+
+        Vector3 readerPosition = new Vector3(frameX - 0.07f, 2.15f,
+            doorPosition.z - frameOffset - 0.45f);
+        SetGeneratedPartTransform("Exit Keycard Reader", readerPosition,
+            new Vector3(0.08f, 0.28f, 0.16f));
+        SetGeneratedPartTransform("Reader Card Slot",
+            readerPosition + new Vector3(-0.05f, -0.01f, 0f),
+            new Vector3(0.025f, 0.025f, 0.1f));
+        SetGeneratedPartTransform("Reader Status Light",
+            readerPosition + new Vector3(-0.06f, 0.09f, 0f),
+            Vector3.one * 0.035f);
+
+        if (exitSign != null)
+        {
+            Vector3 signPosition = exitSign.position;
+            float backplateHalfHeight = exitSign.lossyScale.y * 1.32f * 0.5f;
+            signPosition.y = doorTop + 0.18f + backplateHalfHeight;
+            exitSign.position = signPosition;
+        }
+    }
+
+    private void SetGeneratedPartTransform(string partName, Vector3 position, Vector3 scale)
+    {
+        Transform part = generatedRoot.Find(partName);
+        if (part == null)
+        {
+            Debug.LogError($"Could not find generated room detail '{partName}'.", this);
+            return;
+        }
+
+        part.position = position;
+        part.localScale = scale;
+    }
+
+    private void BuildSideWallPillars()
+    {
+        var pillars = new GameObject("Side Wall Pillars");
+        pillars.transform.SetParent(generatedRoot, false);
+
+        float[] westPositions = { 54f, 20f, -14f, -74f };
+        float[] eastPositions = { 54f, 20f, -14f, -74f };
+        Color orange = new Color(0.92f, 0.35f, 0.06f);
+        Color green = new Color(0.08f, 0.45f, 0.24f);
+        Vector3 pillarScale = new Vector3(0.9f, 12.02f, 1.35f);
+
+        for (int i = 0; i < westPositions.Length; i++)
+        {
+            Color color = i % 2 == 0 ? orange : green;
+            CreatePart("West Wall Accent Pillar " + (i + 1).ToString("00"),
+                PrimitiveType.Cube, pillars.transform, new Vector3(-68.55f, 7f, westPositions[i]),
+                Quaternion.identity, pillarScale, color, 0f, 0.16f);
+            color = i % 2 == 0 ? green : orange;
+            CreatePart("East Wall Accent Pillar " + (i + 1).ToString("00"),
+                PrimitiveType.Cube, pillars.transform, new Vector3(90.55f, 7f, eastPositions[i]),
+                Quaternion.identity, pillarScale, color, 0f, 0.16f);
+        }
     }
 
     private void RemoveLegacyGeneratedChildren(Transform parent, string childName)
@@ -191,14 +427,14 @@ public class TestingCenterSetDressing : MonoBehaviour
             new Vector3(0.035f, 0.12f, 0.1f), frameColor, 0.7f, 0.45f);
 
         CreatePart("Exit Door Frame Left", PrimitiveType.Cube, generatedRoot,
-            new Vector3(90.95f, 2.65f, -41.55f), Quaternion.identity,
-            new Vector3(0.1f, 3.75f, 0.1f), frameColor, 0.6f, 0.4f);
+            new Vector3(90.95f, 3.26f, -42f), Quaternion.identity,
+            new Vector3(0.1f, 4.52f, 0.1f), frameColor, 0.6f, 0.4f);
         CreatePart("Exit Door Frame Right", PrimitiveType.Cube, generatedRoot,
-            new Vector3(90.95f, 2.65f, -38.45f), Quaternion.identity,
-            new Vector3(0.1f, 3.75f, 0.1f), frameColor, 0.6f, 0.4f);
+            new Vector3(90.95f, 3.26f, -38f), Quaternion.identity,
+            new Vector3(0.1f, 4.52f, 0.1f), frameColor, 0.6f, 0.4f);
         CreatePart("Exit Door Frame Header", PrimitiveType.Cube, generatedRoot,
-            new Vector3(90.95f, 4.52f, -40f), Quaternion.identity,
-            new Vector3(0.1f, 0.12f, 3.1f), frameColor, 0.6f, 0.4f);
+            new Vector3(90.95f, 5.58f, -40f), Quaternion.identity,
+            new Vector3(0.1f, 0.12f, 4f), frameColor, 0.6f, 0.4f);
     }
 
     private void CreateDoorPart(string name, Vector3 localPosition, Vector3 localScale, Color color,
@@ -206,6 +442,238 @@ public class TestingCenterSetDressing : MonoBehaviour
     {
         CreatePart(name, PrimitiveType.Cube, exitDoor, localPosition, Quaternion.identity,
             localScale, color, metallic, smoothness);
+    }
+
+    private void BuildEntranceDoors(Transform parent)
+    {
+        var doors = new GameObject("North Entrance Double Doors");
+        doors.transform.SetParent(parent, false);
+        doors.transform.position = new Vector3(11f, 1f, 69.02f);
+
+        Color doorColor = new Color(0.18f, 0.24f, 0.29f);
+        Color insetColor = new Color(0.23f, 0.3f, 0.35f);
+        Color hardwareColor = new Color(0.62f, 0.67f, 0.69f);
+        CreatePart("Entrance Door Frame Left", PrimitiveType.Cube, doors.transform,
+            new Vector3(-2.56f, 2.22f, -0.1f), Quaternion.identity,
+            new Vector3(0.12f, 4.44f, 0.12f), hardwareColor, 0.6f, 0.4f);
+        CreatePart("Entrance Door Frame Right", PrimitiveType.Cube, doors.transform,
+            new Vector3(2.56f, 2.22f, -0.1f), Quaternion.identity,
+            new Vector3(0.12f, 4.44f, 0.12f), hardwareColor, 0.6f, 0.4f);
+        CreatePart("Entrance Door Frame Header", PrimitiveType.Cube, doors.transform,
+            new Vector3(0f, 4.48f, -0.1f), Quaternion.identity,
+            new Vector3(5.24f, 0.14f, 0.12f), hardwareColor, 0.6f, 0.4f);
+
+        CreateEntranceDoorLeaf(doors.transform, "Entrance Left Door", -1.22f,
+            doorColor, insetColor, hardwareColor);
+        CreateEntranceDoorLeaf(doors.transform, "Entrance Right Door", 1.22f,
+            doorColor, insetColor, hardwareColor);
+    }
+
+    private void CreateEntranceDoorLeaf(Transform parent, string name, float xPosition,
+        Color doorColor, Color insetColor, Color hardwareColor)
+    {
+        var door = new GameObject(name);
+        door.transform.SetParent(parent, false);
+        door.transform.localPosition = new Vector3(xPosition, 2.2f, 0f);
+
+        CreatePart("Door Slab", PrimitiveType.Cube, door.transform, Vector3.zero,
+            Quaternion.identity, new Vector3(2.38f, 4.3f, 0.2f), doorColor, 0.55f, 0.38f);
+        CreatePart("Door Inset Panel", PrimitiveType.Cube, door.transform,
+            new Vector3(0f, -0.05f, -0.11f), Quaternion.identity,
+            new Vector3(2.16f, 4.04f, 0.025f), insetColor, 0.4f, 0.3f);
+
+        CreatePart("Vision Window", PrimitiveType.Cube, door.transform,
+            new Vector3(0f, 0.92f, -0.13f), Quaternion.identity,
+            new Vector3(0.62f, 0.82f, 0.035f), new Color(0.055f, 0.16f, 0.2f), 0.2f, 0.65f);
+        CreatePart("Window Frame Top", PrimitiveType.Cube, door.transform,
+            new Vector3(0f, 1.36f, -0.15f), Quaternion.identity,
+            new Vector3(0.72f, 0.035f, 0.04f), hardwareColor, 0.7f, 0.48f);
+        CreatePart("Window Frame Bottom", PrimitiveType.Cube, door.transform,
+            new Vector3(0f, 0.48f, -0.15f), Quaternion.identity,
+            new Vector3(0.72f, 0.035f, 0.04f), hardwareColor, 0.7f, 0.48f);
+        CreatePart("Window Frame Left", PrimitiveType.Cube, door.transform,
+            new Vector3(-0.35f, 0.92f, -0.15f), Quaternion.identity,
+            new Vector3(0.035f, 0.9f, 0.04f), hardwareColor, 0.7f, 0.48f);
+        CreatePart("Window Frame Right", PrimitiveType.Cube, door.transform,
+            new Vector3(0.35f, 0.92f, -0.15f), Quaternion.identity,
+            new Vector3(0.035f, 0.9f, 0.04f), hardwareColor, 0.7f, 0.48f);
+
+        CreatePart("Push Bar", PrimitiveType.Cube, door.transform,
+            new Vector3(0f, -0.42f, -0.16f), Quaternion.identity,
+            new Vector3(1.25f, 0.06f, 0.06f), hardwareColor, 0.72f, 0.55f);
+        float handleX = name == "Entrance Left Door" ? 0.82f : -0.82f;
+        CreatePart("Door Handle", PrimitiveType.Cube, door.transform,
+            new Vector3(handleX, -0.42f, -0.17f), Quaternion.identity,
+            new Vector3(0.08f, 0.22f, 0.08f), new Color(0.76f, 0.55f, 0.2f), 0.75f, 0.5f);
+
+        float hingeX = name == "Entrance Left Door" ? -1.08f : 1.08f;
+        for (int i = 0; i < 3; i++)
+        {
+            CreatePart("Door Hinge", PrimitiveType.Cube, door.transform,
+                new Vector3(hingeX, 1.45f - i * 1.45f, -0.13f), Quaternion.identity,
+                new Vector3(0.08f, 0.28f, 0.08f), hardwareColor, 0.7f, 0.45f);
+        }
+    }
+
+    private void BuildMonitoringBooth(Transform parent)
+    {
+        var booth = new GameObject("Monitoring Booth");
+        booth.transform.SetParent(parent, false);
+        booth.transform.position = new Vector3(-40.5f, 1f, 70f);
+
+        Color trimColor = new Color(0.18f, 0.22f, 0.24f);
+        Color panelColor = new Color(0.055f, 0.085f, 0.13f);
+        Color orange = new Color(0.92f, 0.35f, 0.06f);
+        Color green = new Color(0.08f, 0.48f, 0.24f);
+        float wallHeight = 7.4f;
+        float roomWidth = 28f;
+        float roomDepth = 20f;
+        CreatePart("Booth Floor", PrimitiveType.Cube, booth.transform,
+            new Vector3(0f, 0.025f, -roomDepth * 0.5f), Quaternion.identity,
+            new Vector3(roomWidth, 0.05f, roomDepth), new Color(0.08f, 0.1f, 0.12f), 0f, 0.12f);
+
+        CreateBoothStructurePart("Booth West Wall", booth.transform,
+            new Vector3(-13.85f, wallHeight * 0.5f, -roomDepth * 0.5f),
+            new Vector3(0.3f, wallHeight, roomDepth), panelColor);
+        CreateBoothStructurePart("Booth East Wall", booth.transform,
+            new Vector3(13.85f, wallHeight * 0.5f, -roomDepth * 0.5f),
+            new Vector3(0.3f, wallHeight, roomDepth), panelColor);
+
+        float doorwayWidth = 5f;
+        float frontWallZ = -roomDepth + 0.15f;
+        float frontSegmentWidth = (roomWidth - doorwayWidth) * 0.5f;
+        float frontSegmentX = (doorwayWidth + frontSegmentWidth) * 0.5f;
+        CreateBoothStructurePart("Booth Front Wall Left", booth.transform,
+            new Vector3(-frontSegmentX, wallHeight * 0.5f, frontWallZ),
+            new Vector3(frontSegmentWidth, wallHeight, 0.3f), panelColor);
+        CreateBoothStructurePart("Booth Front Wall Right", booth.transform,
+            new Vector3(frontSegmentX, wallHeight * 0.5f, frontWallZ),
+            new Vector3(frontSegmentWidth, wallHeight, 0.3f), panelColor);
+        CreatePart("Booth Orange Front Stripe", PrimitiveType.Cube, booth.transform,
+            new Vector3(-frontSegmentX, 1f, frontWallZ - 0.19f), Quaternion.identity,
+            new Vector3(frontSegmentWidth - 0.45f, 0.18f, 0.04f), orange, 0.05f, 0.2f);
+        CreatePart("Booth Green Front Stripe", PrimitiveType.Cube, booth.transform,
+            new Vector3(frontSegmentX, 1f, frontWallZ - 0.19f), Quaternion.identity,
+            new Vector3(frontSegmentWidth - 0.45f, 0.18f, 0.04f), green, 0.05f, 0.2f);
+
+        float doorwayHeight = 6.6f;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            CreateBoothStructurePart("Booth Entrance Jamb", booth.transform,
+                new Vector3(side * doorwayWidth * 0.5f, doorwayHeight * 0.5f, frontWallZ),
+                new Vector3(0.18f, doorwayHeight, 0.36f), trimColor);
+        }
+        CreateBoothStructurePart("Booth Entrance Header", booth.transform,
+            new Vector3(0f, (doorwayHeight + wallHeight) * 0.5f, frontWallZ),
+            new Vector3(doorwayWidth, wallHeight - doorwayHeight, 0.36f), trimColor);
+
+        CreateBoothStructurePart("Booth Roof", booth.transform,
+            new Vector3(0f, wallHeight + 0.15f, -roomDepth * 0.5f),
+            new Vector3(roomWidth, 0.3f, roomDepth), trimColor);
+
+        float entranceSignY = (doorwayHeight + wallHeight) * 0.5f;
+        CreatePart("Booth Sign Panel", PrimitiveType.Cube, booth.transform,
+            new Vector3(0f, entranceSignY, frontWallZ - 0.22f), Quaternion.identity,
+            new Vector3(7.2f, 0.68f, 0.12f), new Color(0.055f, 0.085f, 0.13f), 0.12f, 0.25f);
+        CreatePart("Booth Sign Accent", PrimitiveType.Cube, booth.transform,
+            new Vector3(0f, entranceSignY + 0.31f, frontWallZ - 0.3f), Quaternion.identity,
+            new Vector3(6.8f, 0.045f, 0.025f), orange, 0f, 0.18f);
+        CreateLabel("Monitoring Booth Label", "MONITORING BOOTH", booth.transform,
+            new Vector3(0f, entranceSignY, frontWallZ - 0.3f), 24f, Color.white);
+
+        CreatePart("Monitoring Feed Wall", PrimitiveType.Cube, booth.transform,
+            new Vector3(0f, 3.65f, -0.18f), Quaternion.identity,
+            new Vector3(23f, 4.2f, 0.14f), panelColor, 0.12f, 0.25f);
+        CreatePart("Monitoring Feed Wall Accent", PrimitiveType.Cube, booth.transform,
+            new Vector3(0f, 5.72f, -0.28f), Quaternion.identity,
+            new Vector3(22.5f, 0.08f, 0.03f), orange, 0f, 0.18f);
+        for (int i = 0; i < 5; i++)
+        {
+            float screenX = (i - 2) * 4.25f;
+            CreatePart("Monitoring Feed Screen", PrimitiveType.Cube, booth.transform,
+                new Vector3(screenX, 3.7f, -0.28f), Quaternion.identity,
+                new Vector3(3.55f, 2.35f, 0.04f), new Color(0.08f, 0.15f, 0.18f), 0.08f, 0.35f);
+            CreatePart("Monitoring Feed Status Light", PrimitiveType.Sphere, booth.transform,
+                new Vector3(screenX + 1.48f, 2.45f, -0.32f), Quaternion.identity,
+                Vector3.one * 0.12f, i % 2 == 0 ? orange : new Color(0.08f, 0.55f, 0.22f), 0f, 0.2f);
+        }
+
+        CreatePart("Monitoring Console Body", PrimitiveType.Cube, booth.transform,
+            new Vector3(0f, 0.58f, -9f), Quaternion.identity,
+            new Vector3(18f, 1.08f, 3.2f), new Color(0.24f, 0.2f, 0.17f), 0.08f, 0.25f);
+        CreatePart("Monitoring Console Top", PrimitiveType.Cube, booth.transform,
+            new Vector3(0f, 1.17f, -9f), Quaternion.identity,
+            new Vector3(18.3f, 0.12f, 3.35f), trimColor, 0.35f, 0.42f);
+        for (int i = 0; i < 4; i++)
+        {
+            float monitorX = (i - 1.5f) * 3.8f;
+            CreatePart("Monitoring Monitor Stand", PrimitiveType.Cube, booth.transform,
+                new Vector3(monitorX, 1.48f, -8.1f), Quaternion.identity,
+                new Vector3(0.2f, 0.55f, 0.18f), trimColor, 0.45f, 0.48f);
+            CreatePart("Monitoring Monitor Casing", PrimitiveType.Cube, booth.transform,
+                new Vector3(monitorX, 2.2f, -8.05f), Quaternion.identity,
+                new Vector3(2.6f, 1.45f, 0.16f), trimColor, 0.35f, 0.42f);
+            CreatePart("Monitoring Monitor Screen", PrimitiveType.Cube, booth.transform,
+                new Vector3(monitorX, 2.2f, -8.15f), Quaternion.identity,
+                new Vector3(2.3f, 1.18f, 0.025f), new Color(0.13f, 0.2f, 0.24f), 0.05f, 0.3f);
+        }
+
+        CreatePart("Monitoring Console Accent", PrimitiveType.Cube, booth.transform,
+            new Vector3(0f, 0.58f, -10.63f), Quaternion.identity,
+            new Vector3(17f, 0.12f, 0.04f), green, 0f, 0.18f);
+        BuildMapPaper(booth.transform);
+    }
+
+    private GameObject CreateBoothStructurePart(string name, Transform parent,
+        Vector3 localPosition, Vector3 localScale, Color color)
+    {
+        GameObject structure = CreatePart(name, PrimitiveType.Cube, parent, localPosition,
+            Quaternion.identity, localScale, color, 0.15f, 0.28f);
+        structure.AddComponent<BoxCollider>();
+        return structure;
+    }
+
+    private void BuildMapPaper(Transform booth)
+    {
+        var paper = new GameObject("Fuse and Breaker Map");
+        paper.transform.SetParent(booth, false);
+        paper.transform.localPosition = new Vector3(0f, 1.27f, -10f);
+        Color ink = new Color(0.13f, 0.19f, 0.2f);
+        Color orange = new Color(0.95f, 0.36f, 0.06f);
+        Color green = new Color(0.08f, 0.55f, 0.24f);
+
+        CreatePart("Map Paper Sheet", PrimitiveType.Cube, paper.transform, Vector3.zero,
+            Quaternion.identity, new Vector3(1.1f, 0.025f, 0.82f),
+            new Color(0.9f, 0.85f, 0.71f), 0f, 0.08f);
+        CreatePart("Map Border North", PrimitiveType.Cube, paper.transform,
+            new Vector3(0f, 0.018f, 0.36f), Quaternion.identity,
+            new Vector3(0.98f, 0.008f, 0.014f), ink, 0f, 0.1f);
+        CreatePart("Map Border South", PrimitiveType.Cube, paper.transform,
+            new Vector3(0f, 0.018f, -0.36f), Quaternion.identity,
+            new Vector3(0.98f, 0.008f, 0.014f), ink, 0f, 0.1f);
+        CreatePart("Map Border West", PrimitiveType.Cube, paper.transform,
+            new Vector3(-0.49f, 0.018f, 0f), Quaternion.identity,
+            new Vector3(0.014f, 0.008f, 0.72f), ink, 0f, 0.1f);
+        CreatePart("Map Border East", PrimitiveType.Cube, paper.transform,
+            new Vector3(0.49f, 0.018f, 0f), Quaternion.identity,
+            new Vector3(0.014f, 0.008f, 0.72f), ink, 0f, 0.1f);
+        CreatePart("Map Main Aisle", PrimitiveType.Cube, paper.transform,
+            new Vector3(0f, 0.019f, -0.01f), Quaternion.identity,
+            new Vector3(0.88f, 0.008f, 0.025f), ink, 0f, 0.1f);
+        CreatePart("Map Cross Aisle", PrimitiveType.Cube, paper.transform,
+            new Vector3(0.05f, 0.019f, 0.02f), Quaternion.identity,
+            new Vector3(0.025f, 0.008f, 0.62f), ink, 0f, 0.1f);
+        CreatePart("Fuse Map Marker", PrimitiveType.Sphere, paper.transform,
+            new Vector3(-0.28f, 0.035f, 0.15f), Quaternion.identity,
+            new Vector3(0.12f, 0.025f, 0.12f), orange, 0f, 0.2f);
+        CreatePart("Breaker Map Marker", PrimitiveType.Sphere, paper.transform,
+            new Vector3(0.38f, 0.035f, 0.11f), Quaternion.identity,
+            new Vector3(0.12f, 0.025f, 0.12f), green, 0f, 0.2f);
+
+        BoxCollider pickupCollider = paper.AddComponent<BoxCollider>();
+        pickupCollider.size = new Vector3(1.2f, 0.25f, 0.9f);
+        pickupCollider.isTrigger = true;
+        paper.AddComponent<MapPaperPickup>();
     }
 
     private void BuildCampusSign()
@@ -257,7 +725,7 @@ public class TestingCenterSetDressing : MonoBehaviour
         }
     }
 
-    private void CreateCamera(string name, Vector3 position, Vector3 target, bool flickerStatusLight)
+    private GameObject CreateCamera(string name, Vector3 position, Vector3 target, bool flickerStatusLight)
     {
         var cameraRoot = new GameObject(name);
         cameraRoot.transform.SetParent(generatedRoot, false);
@@ -296,6 +764,8 @@ public class TestingCenterSetDressing : MonoBehaviour
 
             statusLed.AddComponent<MonitorFlicker>().Configure(renderer, flashLight);
         }
+
+        return cameraRoot;
     }
 
     private void BuildTeachingAssistantStations()
@@ -444,13 +914,13 @@ public class TestingCenterSetDressing : MonoBehaviour
     private void BuildKeycardReader()
     {
         CreatePart("Exit Keycard Reader", PrimitiveType.Cube, generatedRoot,
-            new Vector3(90.88f, 2.15f, -42.08f), Quaternion.identity,
+            new Vector3(90.88f, 2.15f, -42.45f), Quaternion.identity,
             new Vector3(0.08f, 0.28f, 0.16f), new Color(0.07f, 0.1f, 0.13f), 0.35f, 0.35f);
         CreatePart("Reader Card Slot", PrimitiveType.Cube, generatedRoot,
-            new Vector3(90.83f, 2.14f, -42.08f), Quaternion.identity,
+            new Vector3(90.83f, 2.14f, -42.45f), Quaternion.identity,
             new Vector3(0.025f, 0.025f, 0.1f), new Color(0.92f, 0.35f, 0.06f), 0f, 0.2f);
         CreatePart("Reader Status Light", PrimitiveType.Sphere, generatedRoot,
-            new Vector3(90.82f, 2.24f, -42.08f), Quaternion.identity,
+            new Vector3(90.82f, 2.24f, -42.45f), Quaternion.identity,
             Vector3.one * 0.035f, new Color(0.08f, 0.55f, 0.22f), 0f, 0.18f);
     }
 

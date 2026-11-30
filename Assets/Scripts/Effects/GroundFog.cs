@@ -179,16 +179,25 @@ public class GroundFog : MonoBehaviour
 
         if (overrideFloorHeight) return floorHeight;
 
-        // 1) the visible floor: highest Plane/Ground/Floor renderer that is below the camera
-        float best = float.MinValue;
+        // Prefer the largest walkable surface so small raised floors do not limit coverage.
+        float largestArea = 0f;
+        float selectedFloorY = float.MinValue;
         foreach (Renderer r in FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
         {
             string n = r.gameObject.name.ToLower();
             if (!(n.Contains("plane") || n.Contains("ground") || n.Contains("floor"))) continue;
-            float top = r.bounds.max.y;
-            if (top > best) { best = top; floorRenderer = r; }
+            Bounds bounds = r.bounds;
+            if (bounds.max.y >= camY) continue;
+
+            float area = bounds.size.x * bounds.size.z;
+            if (area > largestArea)
+            {
+                largestArea = area;
+                selectedFloorY = bounds.max.y;
+                floorRenderer = r;
+            }
         }
-        if (best > float.MinValue) return best;
+        if (floorRenderer != null) return selectedFloorY;
 
         // 2) first collider under the camera that isn't the player
         Transform player = transform.root;

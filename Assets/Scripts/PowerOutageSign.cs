@@ -24,6 +24,7 @@ public class PowerOutageSign : MonoBehaviour
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
     private MaterialPropertyBlock propertyBlock;
     private TextMeshPro label;
+    [SerializeField, HideInInspector] private float lastAppliedFontSize;
 
     private void Awake()
     {
@@ -72,31 +73,40 @@ public class PowerOutageSign : MonoBehaviour
             return;
 
         bool created = transform.Find("Sign Text") == null;
+        float previousFontSize = lastAppliedFontSize;
         CreateOrUpdateLabel();
         if (label == null)
             return;
 
         label.color = litTextColor;
         label.ForceMeshUpdate();
-        if (created)
+        if (created || !Mathf.Approximately(previousFontSize, lastAppliedFontSize))
+        {
+            EditorUtility.SetDirty(this);
             EditorSceneManager.MarkSceneDirty(gameObject.scene);
+        }
     }
 #endif
 
     private void CreateOrUpdateLabel()
     {
         Transform existingText = transform.Find("Sign Text");
-        GameObject textObject = existingText != null
+        bool created = existingText == null;
+        GameObject textObject = !created
             ? existingText.gameObject
             : new GameObject("Sign Text", typeof(TextMeshPro));
-        textObject.transform.SetParent(transform, false);
-        textObject.transform.localPosition = new Vector3(0f, 0f, 0.51f);
-        textObject.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-        Vector3 scale = transform.lossyScale;
-        textObject.transform.localScale = new Vector3(
-            1f / Mathf.Max(Mathf.Abs(scale.x), 0.0001f),
-            1f / Mathf.Max(Mathf.Abs(scale.y), 0.0001f),
-            1f / Mathf.Max(Mathf.Abs(scale.z), 0.0001f));
+        if (textObject.transform.parent != transform)
+            textObject.transform.SetParent(transform, false);
+        if (created)
+        {
+            textObject.transform.localPosition = new Vector3(0f, 0f, 0.51f);
+            textObject.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            Vector3 scale = transform.lossyScale;
+            textObject.transform.localScale = new Vector3(
+                1f / Mathf.Max(Mathf.Abs(scale.x), 0.0001f),
+                1f / Mathf.Max(Mathf.Abs(scale.y), 0.0001f),
+                1f / Mathf.Max(Mathf.Abs(scale.z), 0.0001f));
+        }
 
         label = textObject.GetComponent<TextMeshPro>();
         if (label == null)
@@ -104,7 +114,11 @@ public class PowerOutageSign : MonoBehaviour
 
         label.text = signText;
         label.alignment = TextAlignmentOptions.Center;
-        label.fontSize = fontSize;
+        if (created || !Mathf.Approximately(lastAppliedFontSize, fontSize))
+        {
+            label.fontSize = fontSize;
+            lastAppliedFontSize = fontSize;
+        }
         label.fontStyle = FontStyles.Bold;
         label.textWrappingMode = TextWrappingModes.NoWrap;
         TMP_FontAsset font = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
