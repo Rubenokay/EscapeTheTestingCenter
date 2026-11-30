@@ -85,18 +85,26 @@ public class PowerOutageController : MonoBehaviour
     public float messageDuration = 3.5f;
 
     [Header("Events")]
+    public UnityEvent onOutageStarting = new UnityEvent();
     public UnityEvent onPowerLost;
     public UnityEvent onEmergencyLightsOn;
     public UnityEvent onPowerRestored;
+    public UnityEvent onExitPowerRestored = new UnityEvent();
 
     public bool IsOutage { get; private set; }
 
     /// <summary>True once the breaker has been fixed (or there is no outage at all).</summary>
     public bool ExitHasPower => !IsOutage || exitPowerRestored;
+    public bool ExitPowerRestored => exitPowerRestored;
     private bool exitPowerRestored;
 
     /// <summary>Breaker fixed: the exit door gets power, but the room stays dark.</summary>
-    public void RestoreExitPower() { exitPowerRestored = true; }
+    public void RestoreExitPower()
+    {
+        if (exitPowerRestored) return;
+        exitPowerRestored = true;
+        onExitPowerRestored?.Invoke();
+    }
 
     // saved state so power can be restored later (e.g. a generator puzzle)
     private readonly Dictionary<Light, float> originalIntensities = new Dictionary<Light, float>();
@@ -181,6 +189,7 @@ public class PowerOutageController : MonoBehaviour
     {
         if (delay > 0f) yield return new WaitForSeconds(delay);
         IsOutage = true;
+        onOutageStarting?.Invoke();
 
         // 1) Flicker
         if (flickerBuzz != null) sfxSource.PlayOneShot(flickerBuzz);
@@ -404,7 +413,9 @@ public class PowerOutageController : MonoBehaviour
     {
         if (running != null) { StopCoroutine(running); running = null; }
         if (fadeRoutine != null) { StopCoroutine(fadeRoutine); fadeRoutine = null; }
+        bool outageWasAlreadyActive = IsOutage;
         IsOutage = true;
+        if (!outageWasAlreadyActive) onOutageStarting?.Invoke();
         SetMainLights(remainingLightFraction);
         ApplyDarkEnvironment();
         foreach (EmergencyLight e in emergencyLights) if (e != null) e.SetOn(true);

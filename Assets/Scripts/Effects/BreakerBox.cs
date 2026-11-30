@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// The breaker box. With a fuse, the player can get power back to the EXIT DOOR only:
-/// the room stays dark, the exit lights up green, and the loud breaker + alarm
+/// the room stays dark, the red exit sign lights up, and the loud breaker + alarm
 /// makes every TA rush over to investigate.
 /// </summary>
 public class BreakerBox : MonoBehaviour, IInteractable
@@ -19,11 +19,6 @@ public class BreakerBox : MonoBehaviour, IInteractable
     public float taSearchTime = 12f;
     public AudioClip switchSound; // optional, a soft clunk is generated if empty
     [Range(0f, 1f)] public float clunkVolume = 0.35f;
-
-    [Header("Exit")]
-    public Color exitLightColor = new Color(0.1f, 1f, 0.3f);
-    public float exitLightIntensity = 8f;
-    public float exitLightRange = 12f;
 
     private bool fixedPower;
     private AudioSource audioSource;
@@ -80,29 +75,11 @@ public class BreakerBox : MonoBehaviour, IInteractable
 
         power.RestoreExitPower();
         SetLamp(new Color(0.1f, 1f, 0.2f) * 3f);
-        LightUpExit();
 
         player.ShowMessage("Exit door has power... but the TA heard that. RUN!", 3.5f);
         player.SetObjective(player.hasKeycard
             ? "Objective: Get to the exit - the TA is coming!"
             : "Objective: Find the keycard - the TA is coming!");
-    }
-
-    private void LightUpExit()
-    {
-        GameObject door = GameObject.Find("ExitDoor");
-        if (door == null) return;
-
-        var go = new GameObject("Exit Powered Light");
-        go.transform.SetParent(door.transform, false);
-        go.transform.localPosition = Vector3.zero;
-        go.transform.position = door.transform.position + Vector3.up * 1.5f;
-        var l = go.AddComponent<Light>();
-        l.type = LightType.Point;
-        l.color = exitLightColor;
-        l.intensity = exitLightIntensity;
-        l.range = exitLightRange;
-        l.shadows = LightShadows.None;
     }
 
     private void SetLamp(Color c)
