@@ -1,26 +1,30 @@
 using TMPro;
 using UnityEngine;
+#if UNITY_EDITOR
+using UnityEditor;
+using UnityEditor.SceneManagement;
+#endif
 
 public class PowerOutageSign : MonoBehaviour
 {
     public string signText = "EXIT";
-    public bool outageOnly = true;
-    public bool useRedLight = true;
     public PowerOutageController powerOutageController;
     public Renderer panelRenderer;
     public Light signLight;
-    public Color unlitPanelColor = new Color(0.18f, 0.02f, 0.02f);
+    public Color unlitPanelColor = new Color(0.06f, 0.005f, 0.005f);
     public Color litPanelColor = new Color(0.85f, 0.015f, 0.01f);
-    public Color unlitTextColor = new Color(0.3f, 0.04f, 0.04f);
+    public Color unlitTextColor = new Color(0.15f, 0.015f, 0.012f);
     public Color litTextColor = Color.white;
-    public float lightIntensity = 3f;
+    public float lightIntensity = 8f;
     public float lightRange = 12f;
-    public float fontSize = 72f;
+    public float fontSize = 48f;
 
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
     private MaterialPropertyBlock propertyBlock;
     private TextMeshPro label;
+    [SerializeField, HideInInspector] private float lastAppliedFontSize;
 
     private void Awake()
     {
@@ -29,10 +33,10 @@ public class PowerOutageSign : MonoBehaviour
         if (panelRenderer == null)
             panelRenderer = GetComponentInChildren<Renderer>();
 
-        if (useRedLight && signLight == null)
+        if (signLight == null)
             signLight = GetComponent<Light>();
 
-        if (useRedLight && signLight == null)
+        if (signLight == null)
             signLight = gameObject.AddComponent<Light>();
 
         if (signLight != null)
@@ -44,32 +48,88 @@ public class PowerOutageSign : MonoBehaviour
             signLight.shadows = LightShadows.None;
         }
 
-        var textObject = new GameObject("Sign Text", typeof(TextMeshPro));
-        textObject.transform.SetParent(transform, false);
-        textObject.transform.localPosition = new Vector3(0f, 0f, 0.11f);
-        textObject.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-        label = textObject.GetComponent<TextMeshPro>();
-        label.text = signText;
-        label.alignment = TextAlignmentOptions.Center;
-        label.fontSize = fontSize;
-        label.fontStyle = FontStyles.Bold;
-        label.textWrappingMode = TextWrappingModes.NoWrap;
-        label.font = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+        CreateOrUpdateLabel();
 
         if (panelRenderer == null)
             Debug.LogError("Power outage sign requires a panel renderer.", this);
-        if (label.font == null)
+        if (label == null || label.font == null)
             Debug.LogError("Power outage sign could not load the LiberationSans SDF font.", this);
+    }
+
+#if UNITY_EDITOR
+    private void OnValidate()
+    {
+        if (Application.isPlaying)
+            return;
+
+        EditorApplication.delayCall -= CreateEditorLabel;
+        EditorApplication.delayCall += CreateEditorLabel;
+    }
+
+    private void CreateEditorLabel()
+    {
+        if (this == null || Application.isPlaying ||
+            EditorApplication.isPlayingOrWillChangePlaymode || !gameObject.scene.IsValid())
+            return;
+
+        bool created = transform.Find("Sign Text") == null;
+        float previousFontSize = lastAppliedFontSize;
+        CreateOrUpdateLabel();
+        if (label == null)
+            return;
+
+        label.color = litTextColor;
+        label.ForceMeshUpdate();
+        if (created || !Mathf.Approximately(previousFontSize, lastAppliedFontSize))
+        {
+            EditorUtility.SetDirty(this);
+            EditorSceneManager.MarkSceneDirty(gameObject.scene);
+        }
+    }
+#endif
+
+    private void CreateOrUpdateLabel()
+    {
+        Transform existingText = transform.Find("Sign Text");
+        bool created = existingText == null;
+        GameObject textObject = !created
+            ? existingText.gameObject
+            : new GameObject("Sign Text", typeof(TextMeshPro));
+        if (textObject.transform.parent != transform)
+            textObject.transform.SetParent(transform, false);
+        if (created)
+        {
+            textObject.transform.localPosition = new Vector3(0f, 0f, 0.51f);
+            textObject.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            Vector3 scale = transform.lossyScale;
+            textObject.transform.localScale = new Vector3(
+                1f / Mathf.Max(Mathf.Abs(scale.x), 0.0001f),
+                1f / Mathf.Max(Mathf.Abs(scale.y), 0.0001f),
+                1f / Mathf.Max(Mathf.Abs(scale.z), 0.0001f));
+        }
+
+        label = textObject.GetComponent<TextMeshPro>();
+        if (label == null)
+            label = textObject.AddComponent<TextMeshPro>();
+
+        label.text = signText;
+        label.alignment = TextAlignmentOptions.Center;
+        if (created || !Mathf.Approximately(lastAppliedFontSize, fontSize))
+        {
+            label.fontSize = fontSize;
+            lastAppliedFontSize = fontSize;
+        }
+        label.fontStyle = FontStyles.Bold;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
+        TMP_FontAsset font = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+        if (font != null)
+            label.font = font;
+
+        label.ForceMeshUpdate();
     }
 
     private void OnEnable()
     {
-        if (!outageOnly)
-        {
-            SetLit(true);
-            return;
-        }
-
         if (powerOutageController == null)
             powerOutageController = FindAnyObjectByType<PowerOutageController>();
 
@@ -80,18 +140,19 @@ public class PowerOutageSign : MonoBehaviour
             return;
         }
 
-        powerOutageController.onPowerLost.AddListener(TurnOn);
-        powerOutageController.onPowerRestored.AddListener(TurnOff);
-        SetLit(powerOutageController.IsOutage);
+        powerOutageController.onExitPowerRestored.AddListener(TurnOn);
+        SetLit(powerOutageController.ExitPowerRestored);
     }
 
     private void OnDisable()
     {
+#if UNITY_EDITOR
+        EditorApplication.delayCall -= CreateEditorLabel;
+#endif
         if (powerOutageController == null)
             return;
 
-        powerOutageController.onPowerLost.RemoveListener(TurnOn);
-        powerOutageController.onPowerRestored.RemoveListener(TurnOff);
+        powerOutageController.onExitPowerRestored.RemoveListener(TurnOn);
     }
 
     public void TurnOn()
@@ -106,8 +167,6 @@ public class PowerOutageSign : MonoBehaviour
 
     private void SetLit(bool lit)
     {
-        lit = !outageOnly || lit;
-
         if (panelRenderer != null)
         {
             panelRenderer.GetPropertyBlock(propertyBlock);
@@ -118,6 +177,8 @@ public class PowerOutageSign : MonoBehaviour
                     propertyBlock.SetColor(BaseColorId, lit ? litPanelColor : unlitPanelColor);
                 if (material.HasProperty(ColorId))
                     propertyBlock.SetColor(ColorId, lit ? litPanelColor : unlitPanelColor);
+                if (material.HasProperty(EmissionColorId))
+                    propertyBlock.SetColor(EmissionColorId, lit ? litPanelColor * 1.5f : Color.black);
             }
             panelRenderer.SetPropertyBlock(propertyBlock);
         }
@@ -127,7 +188,8 @@ public class PowerOutageSign : MonoBehaviour
 
         if (signLight != null)
         {
-            signLight.enabled = useRedLight && lit;
+            signLight.enabled = lit;
+            signLight.color = litPanelColor;
             signLight.intensity = lightIntensity;
             signLight.range = lightRange;
         }
